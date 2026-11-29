@@ -435,8 +435,14 @@ window.__ModuleLoader__.load({
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
+          justifyContent: 'center',
           gap: 8,
-          margin: '0 0 6px',
+          // 空会话时宿主把整个 composerStack 居中但不定宽；有内容后 stack 撑满整行，
+          // 面板若不自己收窄会贴左。这里用 fit-content + 左右 auto 与输入框同列居中。
+          width: 'fit-content',
+          maxWidth: '100%',
+          boxSizing: 'border-box',
+          margin: '0 auto 6px',
           padding: '6px 10px',
           border: '1px solid #374151',
           borderRadius: 8,

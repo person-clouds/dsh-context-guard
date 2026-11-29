@@ -1,9 +1,17 @@
 # STATUS — dsh-context-guard
 
-- 版本：`0.6.0`（**已发布**：npm `dist-tags.latest` = `0.6.0`、GitHub Release `v0.6.0`（资产 `dsh-context-guard.tgz` 91018 字节，`latest/download` 200）、市场条目描述 PR [#18300](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/18300) 待合）。`0.5.0` 只有 npm；`v0.5.0` tag 已补推，无单独 Release
+- 版本：`0.6.1`（**已发布**：npm `dist-tags.latest` = `0.6.1`，仅客户端面板居中样式）。`0.6.0` 曾发布：npm `0.6.0`、GitHub Release `v0.6.0`（资产 `dsh-context-guard.tgz` 91018 字节，`latest/download` 200）、市场条目描述 PR [#18300](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/18300) 待合。`0.5.0` 只有 npm；`v0.5.0` tag 已补推，无单独 Release
 - 更新时间：2026-11-29
 - 一句话：DSH 工具输出预算/落盘、去重、单轮调用/输出门禁、硬上限后 Web 自动填入「继续」、命令形态拦截、风险确认与窄规则自动放行（含按 cwd 的 `.tmp*` 清理与命令范围）、内置放行默认值外置、只读诊断、压缩归档与指标。
 - 位置：`dsh-context-guard/`；web profile 已按 link 加载并完成「始终允许」实机验证，superagent profile 待重启后核对。
+
+## 2026-11-29 一键放行面板居中（0.6.1）
+
+- 现象：有内容的会话里，输入框上方「context-guard 一键放行」面板贴左；空会话（hero）阶段看起来正常。
+- 根因：宿主只在 hero 阶段给 `composerStack` 设 `width:min(...)` + `align-self:center`；会话有内容后 stack 撑满整行，而 `AllowPanel` 自身没有限宽/居中，`margin:0 0 6px` 于是贴左。
+- [x] `client.js`：面板加 `width:fit-content`、`maxWidth:100%`、`boxSizing:border-box`、`margin:0 auto 6px`、`justifyContent:center`，按内容收窄并与输入框同列居中。
+- [x] `test.mjs`：面板回归断言 `width:fit-content` 与 `margin:0 auto 6px`，防止再次贴左。
+- [x] `npm test` ok；`0.6.1` 已 `npm publish`（无报错；registry 传播后核对 `dist-tags.latest`）。
 
 ## 2026-11-29 门禁误判修复 + 步数提醒统一 + 风险兜底
 

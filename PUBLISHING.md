@@ -1,6 +1,6 @@
 # 发布到 DSH 插件市场
 
-> 状态：**`0.6.0` 已发布（2026-11-24）：npm `dist-tags.latest` = `0.6.0`；GitHub Release `v0.6.0` 存在，资产 `dsh-context-guard.tgz` 91018 字节，`releases/latest/download/` 返回 200 且解包 `version: 0.6.0`；`v0.5.0` tag 已补推（无单独 Release）；市场条目描述 PR #18300 待合。**
+> 状态：**`0.6.1` 已发布（2026-11-29）：npm `dist-tags.latest` = `0.6.1`（客户端「一键放行」面板居中修复）。`0.6.0`（2026-11-24）：GitHub Release `v0.6.0` 存在，资产 `dsh-context-guard.tgz` 91018 字节，`releases/latest/download/` 返回 200 且解包 `version: 0.6.0`；`v0.5.0` tag 已补推（无单独 Release）；市场条目描述 PR #18300 待合。**
 > 目标仓库：`person-clouds/dsh-context-guard`
 > npm 包名：`@fenghoer/dsh-context-guard`（npm 上 `dsh-context-guard` 已被其他项目占用）
 
