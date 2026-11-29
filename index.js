@@ -91,6 +91,61 @@ export const CATASTROPHIC_PATTERNS = [
   { code: 'root-wildcard-delete', test: raw => /\brm\s+[^\n]*\/(?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|sbin|srv|sys|usr|var)\b\s*(?:\*|\/?\s*(?:;|&|\||$))/.test(raw) },
 ]
 
+/** `rm -rf` 目标判定：用户家目录/授权工作区下的实体目录才算用户目录，可重来的目录不纳入。 */
+const REPLAYABLE_DIRS = /(?:^|\/)(?:node_modules|dist|build|\.cache|\.tmp|tmp|__pycache__|\.pytest_cache|coverage)(?:\/|$)/
+const USER_TREE_RE = /^(?:~|\$HOME|\$\{HOME\}|\/home\/[^/]+|\/home\/zh\/www)(?:\/|$)/
+
+function isUserTreeRecursiveTarget(token) {
+  const target = String(token || '').replace(/^['"]|['"]$/g, '').replace(/\/+$/, '')
+  if (target === '' || target === '.' || target === '..') return false
+  if (!USER_TREE_RE.test(target)) return false
+  if (/^\/(?:home\/[^/]+|\/home\/zh\/www)$/.test(target)) return false
+  const relative = target.replace(USER_TREE_RE, '')
+  if (relative === '' || relative === '.') return false
+  if (REPLAYABLE_DIRS.test(relative)) return false
+  return true
+}
+
+/**
+ * 风险兜底（不受 riskCheckEnabled / 一键放行影响）：只判「明确不可恢复」的目标，
+ * 不覆盖普通 rm -rf node_modules 之类可重来的目录，避免确认疲劳。
+ * 返回 `{ code, message }`；未命中返回 null。
+ */
+export function riskFloorReason(raw) {
+  const command = String(raw || '')
+  if (!command) return null
+  for (const segment of splitShellSegments(command)) {
+    const words = segment.trim().split(/\s+/).filter(Boolean)
+    // 去掉 sudo/doas 前缀与 VAR= 前缀，拿到真实命令名。
+    let index = 0
+    while (index < words.length && (/^(?:sudo|doas)$/.test(words[index]) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[index]))) index++
+    const name = words[index]
+    if (!name) continue
+    const rest = words.slice(index + 1)
+    const flags = rest.filter(item => item.startsWith('-'))
+    const targets = rest.filter(item => !item.startsWith('-'))
+    const recursive = /(?:^|\s)--recursive(?:\s|$)/.test(flags.join(' ')) || flags.some(flag => /^-[A-Za-z]*[rR]/.test(flag))
+    if (name === 'rm' && recursive) {
+      // 目标含 .git（删仓库元数据/整个仓库）或通配删除。
+      if (targets.some(target => /(?:^|\/)\.git\b/.test(target))) {
+        return { code: 'risk-floor-git-dir', message: '递归删除含 .git 的目录会丢失仓库历史，且无法恢复' }
+      }
+      if (targets.some(target => /[*?[{]/.test(target))) {
+        return { code: 'risk-floor-wildcard', message: '递归删除带通配符的目标，匹配范围可能远超预期' }
+      }
+      // rm -rf ~/proj、rm -rf /home/zh/www/repo：删用户目录下的实体目录（非 /tmp、非 node_modules 等可重来目录）。
+      if (targets.some(target => isUserTreeRecursiveTarget(target))) {
+        return { code: 'risk-floor-user-tree', message: '递归删除用户目录下的项目目录，无法恢复' }
+      }
+    }
+    if (name === 'git' && rest[0] === 'clean' && flags.some(flag => /^-[A-Za-z]*x/.test(flag))) {
+      return { code: 'risk-floor-git-clean', message: 'git clean -x 会删除未跟踪且被忽略的文件（含本地配置/数据）' }
+    }
+  }
+  return null
+}
+
+
 function textOf(content) {
   return contentText(content)
     .split('\n')
@@ -312,6 +367,7 @@ function guardConfig(config) {
     enabled: config.enabled !== false,
     toolNames,
     riskCheckEnabled: config.riskCheckEnabled !== false,
+    riskFloorEnabled: config.riskFloorEnabled !== false,
     riskToolNames: Array.isArray(config.riskToolNames) && config.riskToolNames.length > 0
       ? config.riskToolNames
       : [...new Set([...toolNames, 'web_fetch'])],
@@ -925,6 +981,8 @@ function allowPublicConfig(cfg) {
     envScope: cfg.oneClickAllow.envScope,
     // 总开关：false 时整块风险检查跳过（不识别、不弹卡），面板据此置灰风险按钮。
     riskCheckEnabled: cfg.riskCheckEnabled,
+    // 风险兜底不受总开关影响：总开关关闭时仍会为删仓库/.git、rm 通配、git clean -fdx 弹确认。
+    riskFloorEnabled: cfg.riskFloorEnabled,
   }
 }
 
@@ -955,7 +1013,8 @@ export function apply(ctx, config = {}) {
     }
   }
   if (!cfg.riskCheckEnabled) {
-    ctx.logger?.warn?.('context-guard: riskCheckEnabled=false，风险命令检查已整体关闭（文档门禁/步数/lint 不受影响）')
+    ctx.logger?.warn?.('context-guard: riskCheckEnabled=false，风险命令检查已整体关闭（文档门禁/步数/lint 不受影响%s）',
+      cfg.riskFloorEnabled ? '；风险兜底仍生效，可用 riskFloorEnabled=false 一并关闭' : '')
   }
   const cache = new DedupCache({ ttlMs: cfg.dedupTtlMs, maxEntries: cfg.dedupMaxEntries })
   const metrics = new MetricsRecorder(cfg.metricsDir, { logger: ctx.logger })
@@ -1107,6 +1166,18 @@ export function apply(ctx, config = {}) {
       return verifyDenyCommandDecision(rule, command)
     }
 
+    // 风险兜底：不受 riskCheckEnabled 与一键放行影响。删仓库/.git、rm 通配、git clean -fdx
+    // 这类不可恢复操作一律弹确认，补上 CATASTROPHIC_PATTERNS 只认 `/` 的缺口。
+    const floor = cfg.riskFloorEnabled && cfg.riskToolNames.includes(exec?.name) ? riskFloorReason(command) : null
+    if (floor) {
+      ctx.logger?.info?.('context-guard: 风险兜底命中 (%s)，仍询问: %s', floor.code, command.replace(/\s+/g, ' ').slice(0, 200))
+      asks.push(riskAskDecision({
+        level: 'high',
+        preview: command.replace(/\s+/g, ' ').slice(0, 300),
+        reasons: [{ code: floor.code, level: 'high', message: floor.message }],
+      }))
+    }
+
     // 临时清理规则按 cwd 生效：与 docGuard 一样优先取工具参数里的工作目录。
     const riskCwd = exec?.arguments?.cwd || exec?.arguments?.workdir || exec?.cwd || undefined
     if (cfg.riskCheckEnabled && cfg.riskToolNames.includes(exec?.name)) {
@@ -1163,7 +1234,10 @@ export function apply(ctx, config = {}) {
     if (cfg.toolNames.includes(exec?.name)) {
       const check = turnBudget.checkCall(sessionIdOf(exec))
       if (check.action === 'deny') return callLimitDenyDecision(check)
-      if (check.action === 'ask') asks.push(budgetAskDecision(turnBudget.summary(sessionIdOf(exec)), null))
+      // 阶梯模式下提醒只保留会话步数阶梯一条通道，调用次数提醒不重复 push。
+      if (check.action === 'ask' && !cfg.stepBudget.stepReminderLadder) {
+        asks.push(budgetAskDecision(turnBudget.summary(sessionIdOf(exec)), null))
+      }
       if (check.allowed) ctx.logger?.info?.('context-guard: 一键放行跳过调用硬线 (%s 次): %s', check.count, sessionIdOf(exec))
     }
     if (asks.length > 0) return mergeAskDecisions(asks)

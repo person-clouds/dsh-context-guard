@@ -59,6 +59,7 @@ dsh --profile web --dump-config | grep -E "context-guard|maxOutputChars|tool-res
         dedupeMinChars: 800
         dedupTtlMs: 600000
         riskCheckEnabled: true       # false = 整块风险检查跳过（不弹卡、不生成 token）；lint/文档门禁/步数不受影响
+        riskFloorEnabled: true       # 风险兜底：删 .git/仓库目录、rm 通配、git clean -fdx 始终询问（不受上面总开关影响）
         riskAutoAllowEnabled: true   # false = 关闭「始终允许」写规则按钮，风险仍询问
         # oneClickAllow: {enabled: true, maxHours: 168, defaultHours: 8}  # 一键放行；GUARD_ALLOW=steps|risk|all 预置默认
         # riskRuleFile: /home/zh/.dsh/context-guard/risk-allow.json
@@ -78,6 +79,7 @@ dsh --profile web --dump-config | grep -E "context-guard|maxOutputChars|tool-res
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `riskCheckEnabled` | `true` | `false` 时整块风险检查跳过（不识别、不弹卡、不生成 rule-token）。文档门禁、步数/调用门禁、`commandLint`、核验态只读不受影响 |
+| `riskFloorEnabled` | `true` | 风险兜底，独立于 `riskCheckEnabled` 与一键放行：递归删除含 `.git` 的目录、`rm -rf` 通配目标、递归删除家目录/授权工作区下的项目目录、`git clean -fdx` 一律弹确认 |
 | `riskAutoAllowEnabled` | `true` | 控制审批卡「始终允许」写窄规则；`false` 只去按钮，风险仍询问 |
 | `oneClickAllow.enabled` | `true` | 是否注册放行面板与 `POST /api/context-guard-allow` |
 | `oneClickAllow.maxHours` | `168` | 填小时数的上限，超过按上限截断 |

@@ -76,6 +76,7 @@ dsh --profile web --dump-config | grep -E "context-guard|maxOutputChars|tool-res
 ### 关掉风险检查 / 一键放行
 
 - **总开关**：`riskCheckEnabled: false` 会让整块风险检查跳过——不识别、不弹卡、不生成放行 token。命令形态拦截（整文件 `cat`、裸 `curl`）、文档提交门禁、步数与调用门禁、核验态只读**都不受影响**。适合「命令由模型生成、误报多于真风险」的场景；关掉后 `rm -rf`、`dd`、`mkfs` 也不再询问，风险由模型自律。
+- **风险兜底**（`riskFloorEnabled`，默认 `true`）：不受总开关与一键放行影响，命中即弹确认——递归删除含 `.git` 的目录、`rm -rf` 通配目标、递归删除家目录/授权工作区下的项目目录（`~/proj`、`/home/zh/www/<仓库>`，不含 `node_modules`/`dist` 等可重来目录）、`git clean -fdx`。要一并关掉需显式设 `riskFloorEnabled: false`。
 - **一键放行**（总开关保持 `true` 时可用）：输入框上方面板提供「本会话放行步数」「放行 N 小时」「一键放行风险」「立即收回」，只对当前会话生效、纯内存、DSH 重启即失效。放行风险后仍会询问**灾难级**命令：`rm -rf /`、`dd of=/dev/*`、`mkfs`、`fdisk/parted/wipefs`、关机/重启、`chmod -R 777 /`、根级目录通配删除。
 - 环境变量 `GUARD_ALLOW=steps|risk|all` 只给「第一次出现的会话」预置默认放行，便于临时解卡；面板仍可收回。
 

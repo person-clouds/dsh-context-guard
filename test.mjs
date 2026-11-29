@@ -4,7 +4,7 @@ import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, r
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import vm from 'node:vm'
-import { createRiskRuleHandler, createAllowHandler, catastrophicReason, name, apply, docGuardDecision, parseGitCommitCommand, detectFileTools, commandGuidanceText } from './index.js'
+import { createRiskRuleHandler, createAllowHandler, catastrophicReason, riskFloorReason, name, apply, docGuardDecision, parseGitCommitCommand, detectFileTools, commandGuidanceText } from './index.js'
 import { budgetFor, classifyCommand, renderBounded } from './lib/budget.js'
 import { lintCommand, lintDecision } from './lib/command-lint.js'
 import { TurnBudget, planStepLadder } from './lib/turn-budget.js'
@@ -247,6 +247,13 @@ assert.match(catDenied.reason, /sed -n/)
 assert.match(catDenied.reason, /不会自动改写/)
 assert.equal(lintDecision(catLint, 'cat ~/.dsh/profiles/web/cordis.patch.yml', 'ask').kind, 'ask')
 assert.equal(lintCommand('cat app.log | head -20').hit, false)
+// 重定向写入与 heredoc 不是「整文件 cat」：输出不进上下文，不能误拦。
+assert.equal(lintCommand("cat > /tmp/a <<EOF\nfoo\nEOF").hit, false, 'cat 重定向写入不应报 whole-file-cat')
+assert.equal(lintCommand("cat > /tmp/a.json <<'EOF'\n{\"a\":1}\nEOF").hit, false, '带引号的 heredoc 同样放行')
+assert.equal(lintCommand('cat >> /tmp/a.log').hit, false, '追加重定向放行')
+assert.equal(lintCommand("cat <<'EOF' > README.md\ncat big.log\nEOF").hit, false, 'heredoc 正文里的 cat 是数据不是命令')
+assert.equal(lintCommand('cat big.log').hit, true, '裸 cat 读大文件仍报')
+assert.equal(lintCommand('cat big.log').reasons[0].code, 'whole-file-cat')
 assert.equal(lintCommand("sed -n '1,120p' app.log").hit, false)
 const recursiveLint = lintCommand("grep -R token ~/.dsh")
 assert.equal(recursiveLint.hit, true)
@@ -367,6 +374,22 @@ assert.equal(catastrophicReason('rm -f a.txt'), null, '非递归删除不拦')
 assert.ok(catastrophicReason('sudo rm -R /*'))
 assert.ok(catastrophicReason('reboot'), '关机类仍询问')
 assert.ok(catastrophicReason('chmod -R 777 /'))
+
+/** 风险兜底：不依赖 riskCheckEnabled，覆盖 CATASTROPHIC_PATTERNS 只认 `/` 的缺口。 */
+assert.equal(riskFloorReason('rm -rf /home/zh/www/dsh-workbench-panel').code, 'risk-floor-user-tree', '删仓库目录要确认')
+assert.equal(riskFloorReason('rm -rf ~/proj').code, 'risk-floor-user-tree')
+assert.equal(riskFloorReason('rm -rf .git').code, 'risk-floor-git-dir', '删 .git 要确认')
+assert.equal(riskFloorReason('rm -rf /home/zh/www/foo/.git').code, 'risk-floor-git-dir')
+assert.equal(riskFloorReason('sudo rm -rf /home/zh/www/repo').code, 'risk-floor-user-tree', 'sudo 前缀不影响判定')
+assert.equal(riskFloorReason('rm -rf src/*').code, 'risk-floor-wildcard', 'rm 通配要确认')
+assert.equal(riskFloorReason('git clean -fdx').code, 'risk-floor-git-clean')
+assert.equal(riskFloorReason('git clean -fd'), null, '不带 -x 的 git clean 不拦')
+assert.equal(riskFloorReason('rm -rf node_modules'), null, '可重来的目录不拦')
+assert.equal(riskFloorReason('rm -rf /tmp/x'), null, '临时目录不拦')
+assert.equal(riskFloorReason('rm -rf dist'), null, '相对的可重来目录不拦')
+assert.equal(riskFloorReason('rm -f a.txt'), null, '非递归删除不拦')
+assert.equal(riskFloorReason('git status'), null)
+assert.equal(riskFloorReason(''), null)
 
 // 插件钩子
 const dir = await mkdtemp(join(tmpdir(), 'dsh-context-guard-'))
@@ -1261,6 +1284,12 @@ assert.match(mergedAsked.reason, /whole-file-cat/)
 assert.match(mergedAsked.displayReason.zh, /风险命令需要确认/)
 assert.match(mergedAsked.displayReason.zh, /替代/)
 
+// 风险兜底：删仓库目录 / .git 即使在「一键放行风险」下仍然询问
+const floorExec = { ...riskyExec, callId: 'call-floor-1', arguments: { command: 'rm -rf /home/zh/www/dsh-workbench-panel' } }
+const floorAsked = await askPreExecute(floorExec, async () => ({ kind: 'allow' }))
+assert.equal(floorAsked.kind, 'ask')
+assert.match(floorAsked.reason, /risk-floor-user-tree/)
+
 // 每 80 次 bash 提醒一次；第 160 次返回带标记的 deny（自动填「继续」）；新 turn 清零
 const gateExec = { ...safeExec, agent: { id: 'session-gate' } }
 await handlers.get('session/event')[0]({ id: 'session-gate' }, { type: 'turn/start', data: { turn: 1 } })
@@ -1296,6 +1325,22 @@ assert.deepEqual(hardLimitResultOf({ type: 'event', event: { type: 'tool/result'
 assert.deepEqual(hardLimitResultOf({ type: 'event', event: { type: 'tool/result', seq: 10, data: { turn: 3, message: { content: [{ type: 'text', text: `Error: context-guard call-limit ... ${HARD_LIMIT_DRAFT_MARKER}` }], isError: true } } } }), { turn: 3, seq: 10 })
 assert.equal(hardLimitResultOf({ type: 'event', event: { type: 'tool/result', data: { turn: 2, error: { reason: 'normal' } } } }), undefined)
 
+// 压缩归档：写入是异步的（`void writeArchive(...).catch`），按内容轮询等待，不用固定 sleep。
+async function waitForArchive(path, pattern, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs
+  let last = ''
+  while (Date.now() < deadline) {
+    try {
+      last = await readFile(path, 'utf8')
+      if (pattern.test(last)) return last
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+    }
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  return last
+}
+
 // 压缩归档
 const session = {
   id: 'session-test',
@@ -1306,9 +1351,9 @@ const session = {
     { type: 'tool/call', data: { name: 'bash', arguments: '{"command":"ls"}' } },
   ],
 }
+const statusPath = join(dir, 'session-test', 'STATUS.md')
 await handlers.get('session/event')[0](session, { type: 'compaction/start', data: { turn: 1 } })
-await new Promise(resolve => setTimeout(resolve, 30))
-let status = await readFile(join(dir, 'session-test', 'STATUS.md'), 'utf8')
+let status = await waitForArchive(statusPath, /压缩前快照/)
 assert.match(status, /压缩前快照/)
 assert.match(status, /帮我检查 token 消耗/)
 
@@ -1316,8 +1361,7 @@ await handlers.get('session/event')[0](session, { type: 'compaction/summary', da
   summary: [{ type: 'text', text: '## Primary Request\n- 检查 token' }],
   shadowedTokenCount: 12345, provider: 'p', model: 'm',
 } })
-await new Promise(resolve => setTimeout(resolve, 30))
-status = await readFile(join(dir, 'session-test', 'STATUS.md'), 'utf8')
+status = await waitForArchive(statusPath, /压缩完成/)
 assert.match(status, /压缩完成/)
 assert.match(status, /## Primary Request/)
 assert.match(status, /约 12345 token/)

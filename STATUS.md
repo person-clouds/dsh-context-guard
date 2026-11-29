@@ -5,6 +5,13 @@
 - 一句话：DSH 工具输出预算/落盘、去重、单轮调用/输出门禁、硬上限后 Web 自动填入「继续」、命令形态拦截、风险确认与窄规则自动放行（含按 cwd 的 `.tmp*` 清理与命令范围）、内置放行默认值外置、只读诊断、压缩归档与指标。
 - 位置：`dsh-context-guard/`；web profile 已按 link 加载并完成「始终允许」实机验证，superagent profile 待重启后核对。
 
+## 2026-11-29 门禁误判修复 + 步数提醒统一 + 风险兜底
+
+- [x] `lib/command-lint.js`：`lintWholeCat` 不再把「写入」当「读取」。`cat > f`、`cat >> f`、`cat - > f` 等重定向写入放行；heredoc（`<<EOF` / `<<-EOF` / `<<'EOF'` / `<<"EOF"`）整段跳过，正文里的 `cat …` 视为数据；裸 `cat big.log` 仍报 `whole-file-cat`。`test.mjs` 补 6 条用例（含反例）。
+- [x] 步数提醒统一：`stepReminderLadder` 为真时 `index.js` 不再 push 调用次数 ask，`lib/turn-budget.js` 的调用提醒同样只在关闭阶梯时生效；三套提醒收敛为「会话步数阶梯 + 硬拒」。
+- [x] 风险兜底 `riskFloorEnabled`（默认 `true`）：新增 `riskFloorReason()`，在 `riskCheckEnabled` 判断**之前**无条件判定，覆盖 `risk-floor-git-dir`（递归删含 `.git` 的目录）、`risk-floor-wildcard`（`rm -rf` 通配）、`risk-floor-user-tree`（家目录/授权工作区下的项目目录，排除 `node_modules`/`dist` 等可重来目录）、`risk-floor-git-clean`（`git clean -fdx`）。补 `CATASTROPHIC_PATTERNS` 只认 `/` 的缺口；`allowPublicConfig` 与启动 warn 同步。
+- [x] `test.mjs`：压缩归档两处固定 `setTimeout(30)` 改为按内容轮询的 `waitForArchive`，消除快照写入的时序抖动；`npm test` ok。
+
 ## 2026-11-27 一键放行面板从未显示（修复）
 
 - 现象：Web GUI 输入框上方从没出现过「context-guard 一键放行」面板，四个按钮与「立即收回」都不可见。
