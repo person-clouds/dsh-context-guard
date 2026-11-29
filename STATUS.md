@@ -1,7 +1,7 @@
 # STATUS — dsh-context-guard
 
 - 版本：`0.6.0`（**已发布**：npm `dist-tags.latest` = `0.6.0`、GitHub Release `v0.6.0`（资产 `dsh-context-guard.tgz` 91018 字节，`latest/download` 200）、市场条目描述 PR [#18300](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/18300) 待合）。`0.5.0` 只有 npm；`v0.5.0` tag 已补推，无单独 Release
-- 更新时间：2026-11-27
+- 更新时间：2026-11-29
 - 一句话：DSH 工具输出预算/落盘、去重、单轮调用/输出门禁、硬上限后 Web 自动填入「继续」、命令形态拦截、风险确认与窄规则自动放行（含按 cwd 的 `.tmp*` 清理与命令范围）、内置放行默认值外置、只读诊断、压缩归档与指标。
 - 位置：`dsh-context-guard/`；web profile 已按 link 加载并完成「始终允许」实机验证，superagent profile 待重启后核对。
 
@@ -21,6 +21,15 @@
 - [x] `client.js`：删掉 `React.Fragment`，按钮分组改用**数组**（`idleControls`）作为子元素，不引入任何未绑定的 React 成员。
 - [x] `test.mjs`：新增面板挂载回归（宿主真实 props 只有 `sessionId`/`input`；断言渲染出「本会话放行步数」、挂载即 `query` 一次本会话放行态、`riskCheckEnabled: false` 时显示「风险检查已关闭」、空会话不渲染且不调用 Hook）；桩 `React` 的 `Fragment` 改成 **getter 抛错**，复刻线上 jsx-runtime 事实——回退任一根因修复该用例都会失败（曾以旧代码验证会精确复现 `reading 'Fragment'`）；`npm test` ok。
 - [ ] 待验证：Web GUI 刷新后输入框上方出现面板；点「本会话放行步数」后 `POST /api/context-guard-allow {"action":"query","sessionId":"<当前会话>"}` 返回 `steps: true`。本机 web profile 当前 `riskCheckEnabled: false`，风险按钮会显示「风险检查已关闭」；要可点需把该配置改回 `true`。
+
+## 2026-11-29 一键放行面板仍不显示（根因三：字符串 style）
+
+- 现象：上一节两处修复后，Web GUI 输入框上方仍无面板；`/tmp/probe-guard-panel.mjs` 实测 `data-slot-error="conversation.input.dock"`，控制台 `Minified React error #62` + `slot entry crashed in 'conversation.input.dock'`。
+- 根因：React 19 的 `style` prop 必须是对象；`AllowPanel` 里 7 处 `style` 传的是 CSS 字符串（`buttonStyle()` 也返回字符串），渲染即抛 #62，异常被 `conversation.input.dock` 的槽位边界整包吞掉——所以服务端 `/api/context-guard-allow` 一直正常、面板却始终不出现。
+- [x] `client.js`：7 处 `style` 字符串改为对象（容器/标题/输入框/按钮/状态文案/收回按钮）。
+- [x] `test.mjs`：面板回归新增 `flatStyles()` 遍历渲染树，断言所有 `style` 均为对象（两帧都查）；旧代码会精确失败。
+- [x] 实机复验（`/tmp/probe-guard-panel.mjs`，Chrome `chromium-1255` + `dsh-auth-*` cookie）：`slotErrors: []`、dock 内出现 `本会话放行步数 / 放行步数 / 一键放行风险` 三个按钮与「context-guard 一键放行」标题；`npm test` ok、`./scripts/check.sh --repo dsh-context-guard` PASS。
+- 备注：探针里的 `[data-slot-entry="context-guard-allow"]` 选择器在本版 DSH 不成立（宿主不输出该属性），改用 `hasPanelText` + dock 内按钮列表判定，已同步更新 `/tmp/probe-guard-panel.mjs`。
 
 ## 2026-11-24 一键放行 + 风险总开关（0.6.0）
 

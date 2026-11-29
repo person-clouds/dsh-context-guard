@@ -1931,17 +1931,29 @@ assert.equal(docAllowed, null)
     if (!node || typeof node !== 'object') return ''
     return (node.children || []).map(textOf).join(' ')
   }
+  // React 19 对字符串 style 直接抛 #62（线上面板因此被槽位边界整块吞掉，见 FIX-BACKLOG 第 8 节）；
+  // 遍历渲染树，确认所有 style 都是对象。
+  const flatStyles = (node) => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) { node.forEach(flatStyles); return }
+    assert.ok(node.props?.style === undefined || typeof node.props.style === 'object', `style 必须是对象：${String(node.props?.style)}`)
+    ;(node.children || []).forEach(flatStyles)
+  }
   // 宿主真实 props：只有 sessionId + input；以前读 props.session.id 会整块不渲染
   const mountedAllow = mountAllowPanel({ props: { sessionId: 'session-allow', input: {} } })
   assert.ok(mountedAllow.tree && mountedAllow.tree.type === 'div', '有会话时必须渲染放行面板')
+  flatStyles(mountedAllow.tree)
   assert.match(textOf(mountedAllow.tree), /一键放行/)
   assert.match(textOf(mountedAllow.tree), /本会话放行步数/)
   assert.deepEqual(mountedAllow.allowCalls.map(call => call.body), [{ action: 'query', sessionId: 'session-allow' }], '挂载即查一次本会话放行态')
+  // 状态更新后的一帧同样不能带字符串 style
+  flatStyles(mountedAllow.reseat(mountedAllow.props))
   // 风险总开关关闭时按钮置灰并换文案（host 的 oneClickAllow.riskCheckEnabled）
   const greyPanel = mountAllowPanel({ props: { sessionId: 'session-allow', input: {} }, riskCheckEnabled: false })
   // 查询结果落在 setState 上：真实环境靠 React 重渲染，这里用「各 useState 槽位共享状态」模拟，需重挂一次
   await new Promise(resolve => setImmediate(resolve))
   const greyTree = greyPanel.reseat(greyPanel.props)
+  flatStyles(greyTree)
   const greyText = textOf(greyTree)
   assert.match(greyText, /风险检查已关闭/)
   assert.doesNotMatch(greyText, /一键放行风险/)

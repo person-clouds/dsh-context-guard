@@ -383,9 +383,15 @@ window.__ModuleLoader__.load({
           setBusy(false)
         }
       }
-      const buttonStyle = (disabled) => 'padding:5px 10px;border-radius:6px;border:1px solid ' +
-        (disabled ? '#374151' : '#2563eb') + ';background:' + (disabled ? 'transparent' : '#2563eb') +
-        ';color:' + (disabled ? '#6b7280' : '#fff') + ';font-size:12px;cursor:' + (disabled ? 'not-allowed' : 'pointer')
+      const buttonStyle = (disabled) => ({
+        padding: '5px 10px',
+        borderRadius: 6,
+        border: '1px solid ' + (disabled ? '#374151' : '#2563eb'),
+        background: disabled ? 'transparent' : '#2563eb',
+        color: disabled ? '#6b7280' : '#fff',
+        fontSize: 12,
+        cursor: disabled ? 'not-allowed' : 'pointer',
+      })
       const hoursInput = React.createElement('input', {
         type: 'number',
         min: ALLOW_MIN_HOURS,
@@ -397,7 +403,7 @@ window.__ModuleLoader__.load({
           const next = Number(event?.target?.value)
           setHours(Number.isFinite(next) ? Math.min(ALLOW_MAX_HOURS, Math.max(ALLOW_MIN_HOURS, Math.floor(next))) : 8)
         },
-        style: 'width:56px;padding:4px 6px;border-radius:6px;border:1px solid #374151;background:#0b1220;color:#f9fafb;font-size:12px',
+        style: { width: 56, padding: '4px 6px', borderRadius: 6, border: '1px solid #374151', background: '#0b1220', color: '#f9fafb', fontSize: 12 },
       })
       // 用数组承载分组，绝不把 `React.Fragment` 交给构建器当元素类型：DSH Web 客户端以 react/jsx-runtime
       // 编译 JSX，`React.Fragment` 出的是「查看器」未绑定的 getter，做元素类型会抛
@@ -425,21 +431,33 @@ window.__ModuleLoader__.load({
         }, riskCheckEnabled ? '一键放行风险' : '风险检查已关闭'),
       ]
       return React.createElement('div', {
-        style: 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 6px;padding:6px 10px;border:1px solid #374151;border-radius:8px;background:rgba(17,24,39,.85);color:#e5e7eb;font-size:12px',
+        style: {
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: 8,
+          margin: '0 0 6px',
+          padding: '6px 10px',
+          border: '1px solid #374151',
+          borderRadius: 8,
+          background: 'rgba(17,24,39,.85)',
+          color: '#e5e7eb',
+          fontSize: 12,
+        },
       },
-        React.createElement('span', { style: 'font-weight:600' }, 'context-guard 一键放行'),
+        React.createElement('span', { style: { fontWeight: 600 } }, 'context-guard 一键放行'),
         allow && allow.active
-          ? React.createElement('span', { style: 'color:#a7f3d0' }, allowLabel(allow))
+          ? React.createElement('span', { style: { color: '#a7f3d0' } }, allowLabel(allow))
           : idleControls,
         allow && allow.active
           ? React.createElement('button', {
             type: 'button',
             disabled: busy,
             onClick: () => run({ action: 'revoke' }, '已收回本会话的一键放行'),
-            style: 'padding:5px 10px;border-radius:6px;border:1px solid #374151;background:transparent;color:#fca5a5;font-size:12px;cursor:pointer',
+            style: { padding: '5px 10px', borderRadius: 6, border: '1px solid #374151', background: 'transparent', color: '#fca5a5', fontSize: 12, cursor: 'pointer' },
           }, '立即收回')
           : null,
-        React.createElement('span', { style: 'color:#9ca3af' }, '仅本会话生效')
+        React.createElement('span', { style: { color: '#9ca3af' } }, '仅本会话生效')
       )
     }
 
