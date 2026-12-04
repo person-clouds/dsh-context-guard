@@ -1,9 +1,20 @@
 # STATUS — dsh-context-guard
 
 - 版本：`0.6.1`（**已发布**：npm `dist-tags.latest` = `0.6.1`，仅客户端面板居中样式）。`0.6.0` 曾发布：npm `0.6.0`、GitHub Release `v0.6.0`（资产 `dsh-context-guard.tgz` 91018 字节，`latest/download` 200）、市场条目描述 PR [#18300](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/18300) 待合。`0.5.0` 只有 npm；`v0.5.0` tag 已补推，无单独 Release
-- 更新时间：2026-11-29
-- 一句话：DSH 工具输出预算/落盘、去重、单轮调用/输出门禁、硬上限后 Web 自动填入「继续」、命令形态拦截、风险确认与窄规则自动放行（含按 cwd 的 `.tmp*` 清理与命令范围）、内置放行默认值外置、只读诊断、压缩归档与指标。
+- 更新时间：2026-12-04
+- 一句话：DSH 工具输出预算/落盘、去重、单轮调用/输出门禁、硬上限后 Web 自动填入「继续」、命令形态拦截、风险确认与窄规则自动放行（含按 cwd 的 `.tmp*`/`.run*`/`.temp*` 清理与命令范围）、内置放行默认值外置、只读诊断、压缩归档与指标。
 - 位置：`dsh-context-guard/`；web profile 已按 link 加载并完成「始终允许」实机验证，superagent profile 待重启后核对。
+
+## 2026-12-04 风险命令提取修复（变量端口主机 + `.run`/`.temp` 临时清理）
+
+- 现象：① `curl http://127.0.0.1:$port/` 这类 loopback 服务探测反复弹 `unknown-link`/`insecure-http`，「始终允许」也落不成 host 规则（主机提取失败，规则库 55 条 host 规则里没有一条 loopback）；② `rm -rf .run/…`、`.temp/…` 反复弹 `destructive-rm`，放行后只记住整条命令哈希，命令稍变（`-f` vs `-rf`、多文件）又重新询问。本机规则库 60 条 command / 0 条 artifact / 0 条 temp 规则，提取几乎全落空。
+- 根因：① 主机是字面量但端口/路径带变量时 `new URL()` 解析失败 → `hostOf` 返回空 → 既判风险又落不了 host 规则（11-22 实机验收已记录该遗留问题）；② `parseTempRm` 只认 `.tmp*` 段前缀，`.run`/`.temp` 落不进 temp-rm。
+- [x] `lib/risk.js`：新增 `staticHostOf`（截变量前静态前缀解析主机）与 `effectiveHostOf`（完整解析优先、失败退回静态前缀）；`analyzeCommand` 的 unknown-link/insecure-http 判定改用 `effectiveHostOf`——`http://127.0.0.1:$port/` 静态证明为 loopback 直接放行；主机本身是变量（`http://$HOST/x`）仍按原判。
+- [x] `lib/risk-allow.js`：`ruleSpecsFor`/`filterRiskByRules` 的 host 提取统一换 `effectiveHostOf`（卡片链接与放行判定同源）；`parseTempRm` 段前缀改读默认配置 `rm.tempSegmentPrefixes`。
+- [x] `config/risk-allow-default.json`：`rm.tempSegmentPrefixes` 默认 `[".tmp", ".run", ".temp"]`；`lib/default-allowlist.js` 校验（小写、禁斜杠/通配符）并补 `FALLBACK_CONFIG` 空数组。
+- [x] `test.mjs`：变量端口 loopback 3 例不报风险、`$HOST` 仍报、`evil.example:$PORT` 落 host 规则；`.run`/`.temp` temp-rm 正例 5 条、`..`/通配/复合命令反例 3 条、`.run/node_modules` 仍落 artifact-rm；`npm test` ok。
+- [x] `docs/operations.md`/`README.en.md`：host 静态前缀与 temp-rm 段前缀说明同步；`./scripts/check.sh --repo dsh-context-guard` PASS（13 篇文档，0 项警告）。
+- 注意：`docker rm -f … docker run -p 127.0.0.1:18060:18060` 的 `container-delete` 属独立高危规则（删除容器），不受本次修复影响，仍需逐条确认——这是设计意图，不是提取缺陷。
 
 ## 2026-11-29 一键放行面板居中（0.6.1）
 
@@ -215,3 +226,5 @@
 | 2026-11-23 | 宿主 `apply` 后 `check` / `check --deep --profile web` | `check` 4 个 preset PASS；`--deep` 首轮报 2 条 FAIL，定位为 `--dump-config` 基础插件表的 `disabled: true` 空壳 `compaction-basic` 被误判（实际 preset 条目已为 `0.2`），修复后 PASS |
 | 2026-11-23 | `npm test`（`--deep` 回归） | ok；stub dump 覆盖 disabled 空壳跳过、`0.2`/`0.20` 两种写法通过、`0.5` 仍 FAIL |
 | 2026-11-23 | `./scripts/check.sh --repo dsh-context-guard` | PASS（13 篇文档，1 项既有 README 行数警告） |
+| 2026-12-04 | `npm test`（风险命令提取修复） | ok；变量端口 loopback 3 例 + `$HOST`/`evil.example:$PORT` 边界断言；`.run`/`.temp` temp-rm 正例 5、反例 3、artifact 优先 1 |
+| 2026-12-04 | `./scripts/check.sh --repo dsh-context-guard` | PASS（13 篇文档，0 项警告） |

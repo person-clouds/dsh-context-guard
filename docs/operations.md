@@ -59,7 +59,7 @@ status: current
 
 链接白名单同样来自该文件，按 `local`、`codeHosting`、`api`、`docs`、`techMedia` 分组，共 28 个主机；分组只影响文档与复核，运行时不区分来源。`riskAllowHosts` 显式设置时覆盖内置，用户「始终允许」保存的 host 规则与内置取并集；个人/内部域名（如 Tailscale 主机）不进内置。配置缺失或字段非法时回退最小安全默认（仅 `localhost`、`127.0.0.1`、`[::1]`）并告警，方向只会更严格。取链接时先剥掉末尾的 `,`、`.`、`;` 和未配对的 `)`（`Foo_(bar)` 这类成对括号保留），再按 URL 主机名校验：含空格/括号/引号/`$` 等取不出合法主机的 URL 不写 host 规则，也不会静默放行。已保存的 host 规则参与后续链接检查，卡片只列仍未放行的主机并为这些主机写规则。
 
-host 规则只在一条命令里每条会执行的 fetch 都能证明主机在白名单内时才摘掉 `unknown-link`/`insecure-http`；主机段取不出来的 URL（占位符/模式串/运行期动态展开/非法端口）、整条命令没有可解析主机、存在看不到字面链接的 fetch 段（`curl "$ENDPOINT"`、`… | xargs curl`）、以及同一段里字面链接之外还带动态参数（`curl https://ok.example/ "$ENDPOINT"`，但 `-H`/`-d`/`-o` 这类取值选项里的 `$VAR` 不算）时都保持原判。放行判定与分析判定用同一套「真实 fetch 段」提取：`grep` 模式串和文档型 heredoc 正文既不会污染主机集合，也不会被写成 host 规则。确认卡最多列出 3 条未放行链接（更多时标注总数），点「始终允许」只给列出来的这些链接下发 host 规则，卡片看到什么就放宽什么。连字面链接都没有的 `curl`/`wget`（`curl "$ENDPOINT"`、`wget -i urls.txt`）按 `unverifiable-fetch` 直接确认：看不到主机就不写 host 规则，「始终允许」只记这一条命令。
+host 规则只在一条命令里每条会执行的 fetch 都能证明主机在白名单内时才摘掉 `unknown-link`/`insecure-http`；主机段取不出来的 URL（占位符/模式串/运行期动态展开/非法端口）、整条命令没有可解析主机、存在看不到字面链接的 fetch 段（`curl "$ENDPOINT"`、`… | xargs curl`）、以及同一段里字面链接之外还带动态参数（`curl https://ok.example/ "$ENDPOINT"`，但 `-H`/`-d`/`-o` 这类取值选项里的 `$VAR` 不算）时都保持原判。主机是字面量但端口/路径带变量时（`curl http://127.0.0.1:$port/`）按变量前的静态前缀取主机：loopback 等白名单主机不再因端口是变量而报 `unknown-link`，非白名单静态主机（如 `http://evil.example:$PORT/x`）仍报并照常落 host 规则；主机本身也是变量（`http://$HOST/x`）时取不出，仍按原判处理。放行判定与分析判定用同一套「真实 fetch 段」提取：`grep` 模式串和文档型 heredoc 正文既不会污染主机集合，也不会被写成 host 规则。确认卡最多列出 3 条未放行链接（更多时标注总数），点「始终允许」只给列出来的这些链接下发 host 规则，卡片看到什么就放宽什么。连字面链接都没有的 `curl`/`wget`（`curl "$ENDPOINT"`、`wget -i urls.txt`）按 `unverifiable-fetch` 直接确认：看不到主机就不写 host 规则，「始终允许」只记这一条命令。
 
 ### 「始终允许」落规则
 
@@ -67,7 +67,7 @@ Host 侧用审批 reason 里的短期 token 取回原始命令、重新解析后
 
 - 点击后先要求填写放行原因（必填、最多 200 字），原因作为规则标记 `reason` 写入同一 JSON，仅供复核、不参与匹配；明文落盘，别填密码/Token。
 - 构建产物清理按「项目前缀 + 产物目录」泛化：确认 `rm -rf ./node_modules` 后，同项目的 `rm -rf ./dist`、`rm -rf packages/a/build` 自动放行；`./src`、`..`、`sudo`/`xargs`/命令替换仍询问；产物目录内的尾部通配和 `find ... -delete` 按同类规则处理。
-- 当前目录下的临时清理单独记一条 `temp-rm`：确认 `rm -rf .tmp-build` 后，只在该 cwd 下对 `.tmp*` 路径生效（`cwd` 取自 `exec.arguments.cwd`/`workdir`，无 cwd 时不生成也不匹配）；`/tmp` 等内置临时根仍直接放行、不重复造规则；`.tmp*/node_modules` 这类仍按构建产物规则处理。`..`、通配、尾部 `/`、`~`、`sudo`/`xargs`、重定向、复合命令（`cd … && rm`）、`.git` 内路径以及软链接逃出 cwd 的目标都不算临时清理。
+- 当前目录下的临时清理单独记一条 `temp-rm`：确认 `rm -rf .tmp-build` 后，只在该 cwd 下对临时/运行目录段（默认 `.tmp*`、`.run*`、`.temp*`，由默认配置 `rm.tempSegmentPrefixes` 定义）下的路径生效（`cwd` 取自 `exec.arguments.cwd`/`workdir`，无 cwd 时不生成也不匹配）；`/tmp` 等内置临时根仍直接放行、不重复造规则；`.tmp*/node_modules` 这类仍按构建产物规则处理。`..`、通配、尾部 `/`、`~`、`sudo`/`xargs`、重定向、复合命令（`cd … && rm`）、`.git` 内路径以及软链接逃出 cwd 的目标都不算临时清理。
 - 风险仅来自未知链接时只保存该主机；无法证明安全类时退化为完全相同的规范化命令哈希。卡片可勾选「仅记住这条完整命令」强制只落哈希、跳过类别放宽。保存成功后右下角提示实际写入的规则类型（host / command / artifact-rm / artifact-find / temp-rm）。命令形态拦截和 DSH 权限策略仍照常生效。
 - 可用 `riskAutoAllowEnabled: false` 关闭按钮与自动放行，`riskRuleFile` 改规则文件位置，删除 JSON 即整体撤销。
 - 待放行项内存保留 10 分钟；为避免插件重载丢 token，会短期写入同目录 `risk-pending.json`（0600、过期自动清理），token 失效时按审批 `callId` 兜底。

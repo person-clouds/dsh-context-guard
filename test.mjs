@@ -840,6 +840,18 @@ for (const opaque of ['curl "$ENDPOINT"', 'curl -K cfg.txt', 'curl 127.0.0.1:999
 assert.equal(analyzeCommand('curl -H "X: 127.0.0.1:1" 127.0.0.1:11434/x').risk, false, 'header 值不当目标')
 assert.equal(analyzeCommand('curl -o out.json 127.0.0.1:11434/x').risk, false, '输出文件不当目标')
 assert.equal(analyzeCommand('xdg-open 127.0.0.1:11434/x').risk, false, '打开本地文件的命令不按 URL 处理')
+// 变量端口/路径但主机是字面量：静态前缀仍能证明主机，loopback 直接放行；主机本身是变量时仍报
+for (const variablePort of [
+  'curl http://127.0.0.1:$port/',
+  'curl http://localhost:$PORT/x',
+  'curl -s http://127.0.0.1:18060/api/tags',
+]) {
+  assert.equal(analyzeCommand(variablePort).risk, false, `变量端口但字面 loopback 主机不应报风险：${variablePort}`)
+}
+assert.ok(analyzeCommand('curl http://$HOST/x').reasons.some(reason => reason.code === 'unknown-link'), '主机本身是变量仍不可证明')
+const variablePortUnknown = 'curl http://evil.example:$PORT/x'
+assert.ok(analyzeCommand(variablePortUnknown).reasons.some(reason => reason.code === 'unknown-link'), '非白名单静态主机仍报 unknown-link')
+assert.equal(ruleSpecsFor(variablePortUnknown, analyzeCommand(variablePortUnknown), Date.now()).map(spec => spec.kind).join(','), 'host', '变量端口链接仍落 host 规则')
 // 不是目标位置的 `$`（header/token/URL 路径/本地文件）不触发
 for (const fine of [
   'curl -H "Authorization: Bearer $TOKEN" https://github.com/a',
@@ -2297,6 +2309,28 @@ for (const command of [
 }
 // `.tmp*` 里的构建产物仍按项目前缀落 artifact-rm，不放大成整个 cwd 的临时清理
 assert.deepEqual(ruleSpecsFor('rm -rf .tmp-build/node_modules', analyzeCommand('rm -rf .tmp-build/node_modules'), Date.now(), { cwd: scopeBase }).map(spec => spec.kind), ['artifact-rm'])
+
+// `.run`/`.temp` 等临时/运行目录段同样落 temp-rm：简单 rm、通配与 .. 仍收窄
+await mkdir(join(scopeBase, '.run'), { recursive: true })
+await mkdir(join(scopeBase, '.temp'), { recursive: true })
+for (const command of [
+  'rm -rf .run',
+  'rm -rf .run/logs',
+  'rm -f .run/dw-preview.sh .run/dw_check_out.txt',
+  'rm -rf .temp',
+  'rm -rf .temp/cache',
+]) {
+  assert.deepEqual(ruleSpecsFor(command, analyzeCommand(command), Date.now(), { cwd: scopeBase }).map(spec => spec.kind), ['temp-rm'], `${command} 应落 temp-rm`)
+}
+for (const command of [
+  'rm -rf .run/../other',
+  'rm -rf .run/*',
+  'rm -rf .run/dw-preview.sh && git status --short',
+]) {
+  assert.deepEqual(ruleSpecsFor(command, analyzeCommand(command), Date.now(), { cwd: scopeBase }).map(spec => spec.kind), ['command'], `${command} 不应落 temp-rm`)
+}
+// `.run` 里的构建产物仍按项目前缀落 artifact-rm
+assert.deepEqual(ruleSpecsFor('rm -rf .run/node_modules', analyzeCommand('rm -rf .run/node_modules'), Date.now(), { cwd: scopeBase }).map(spec => spec.kind), ['artifact-rm'])
 
 // 软链接逃出 cwd：`.tmp-escape -> scopeBase/outside` 不命中
 const outsideDir = join(scopeBase, 'outside-target')

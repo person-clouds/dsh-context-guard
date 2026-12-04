@@ -58,6 +58,11 @@
       "[-_.]test$",
       "[.](?:test|spec)$"
     ],
+    "tempSegmentPrefixes": [
+      ".tmp",
+      ".run",
+      ".temp"
+    ],
     "artifactDirs": [
       "node_modules",
       "dist",
