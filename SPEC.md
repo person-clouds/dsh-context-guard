@@ -28,7 +28,7 @@ status: current
 
 ## 非目标
 
-- 不改写工具参数（DSH 不支持在 `tools/pre-execute` 中改写参数），只拒绝并给出有界替代命令；
+- 事件面为 `tools/pre-execute` 与 `tools/post-execute`：pre-execute 不能改写工具参数，但能同步执行检查并 `deny`（文档提交门禁即此先例）；post-execute 只能改写/裁剪结果，不能拒绝或回滚——「写文件后自动跑验证并回滚」无现成机制，标「待验证」；
 - 不跨 profile 自动安装；
 - 不读取或上传用户凭据；
 - 不替代 DSH 官方 `persistent-bash` 与 `tool-result-pruner`，只在其上叠加预算与门禁。
