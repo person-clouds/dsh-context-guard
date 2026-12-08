@@ -150,6 +150,7 @@ if cg_start is not None:
             ' ' * sub_indent + 'hardMaxCallsPerTurn: 40',
             ' ' * sub_indent + 'maxTurnOutputChars: 20000',
             ' ' * sub_indent + 'denyTools: [write, edit, ops_write_file, ops_edit_file, ops_replace, ops_remove, ops_move, ops_copy, ops_batch]',
+            ' ' * sub_indent + 'allowPlanWrites: true',
             ' ' * sub_indent + 'denyCommands:',
             ' ' * sub_indent + "  - '^" + BS + "s*(npm|pnpm|yarn)" + BS + "s+(i|install|ci)" + BS + "b'",
             ' ' * sub_indent + "  - '^" + BS + "s*git" + BS + "s+(commit|push|add)" + BS + "b'",
@@ -159,13 +160,20 @@ if cg_start is not None:
         text = NL.join(lines)
         changed = True
     else:
-        # 1e) 旧 profile 已有 sessionBudgets：只把 V 规则的 denyTools 升级为含 ops_* 写工具。
+        # 1e) 旧 profile 已有 sessionBudgets：只把 V 规则的 denyTools 升级为含 ops_* 写工具，
+        #     并补 allowPlanWrites（核验态放开改计划口子，write/edit 只放行计划文档目标）。
         for i in range(cg_start, cg_end):
             if lines[i].strip() == 'denyTools: [write, edit]':
                 lines[i] = lines[i].replace(
                     'denyTools: [write, edit]',
                     'denyTools: [write, edit, ops_write_file, ops_edit_file, ops_replace, ops_remove, ops_move, ops_copy, ops_batch]',
                 )
+                text = NL.join(lines)
+                changed = True
+            if lines[i].strip() == 'denyTools: [write, edit, ops_write_file, ops_edit_file, ops_replace, ops_remove, ops_move, ops_copy, ops_batch]' \
+                    and 'allowPlanWrites' not in NL.join(lines[cg_start:cg_end]):
+                indent_str = ' ' * (len(lines[i]) - len(lines[i].lstrip()))
+                lines.insert(i + 1, indent_str + 'allowPlanWrites: true')
                 text = NL.join(lines)
                 changed = True
 

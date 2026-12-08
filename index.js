@@ -38,6 +38,7 @@ import {
   compileBudgetRules,
   matchBudget,
   snapshotFingerprint,
+  isPlanWriteTarget,
 } from './lib/verify-mode.js'
 import { HARD_LIMIT_DRAFT_MARKER } from './lib/continue-draft.js'
 
@@ -530,10 +531,10 @@ function verifyDenyToolDecision(rule, toolName) {
   const label = rule.label || '核验会话'
   return {
     kind: 'deny',
-    reason: `context-guard verify-mode: ${label}只读，禁止调用 ${toolName}；补丁请在 \`/G\` 实现会话里改，核验只报告。`,
+    reason: `context-guard verify-mode: ${label}只读，仅允许修改计划文档（plans/ 目录下 .md 或 PLAN-*.md），已拦截 ${toolName}；代码与配置补丁请在 \`/G\` 实现会话里改，核验只报告。`,
     displayReason: {
-      en: `context-guard verify-mode: session "${label}" is read-only, so ${toolName} is blocked. Edit in the implementation session, not the verification session.`,
-      zh: `核验会话只读：已在 ${label} 拦截 ${toolName}。补丁回实现会话（\`/G\`）修改，核验会话只报告结论。`,
+      en: `context-guard verify-mode: session "${label}" is read-only except plan documents (plans/**/*.md or PLAN-*.md); ${toolName} is blocked. Edit code in the implementation session, not the verification session.`,
+      zh: `核验会话只读：仅允许修改计划文档（plans/ 目录下 .md 或 PLAN-*.md），已拦截 ${toolName}。代码与配置补丁回实现会话（\`/G\`）修改，核验会话只报告结论。`,
     },
   }
 }
@@ -1152,7 +1153,10 @@ export function apply(ctx, config = {}) {
 
     // 核验态：标题命中 sessionBudgets 后只读 + 预算收紧，限制在 checkCall 处生效。
     const rule = sessionRuleFor(exec)
-    if (rule && rule.denyTools.includes(exec?.name)) {
+    // 核验态放开「改计划」口子：write/edit 只放行计划文档目标（isPlanWriteTarget，
+    // 路径在 plans/ 目录下或文件名 PLAN-*.md）；其余写工具与非计划目标仍按 denyTools 拦截。
+    const planWrite = rule && (exec?.name === 'write' || exec?.name === 'edit') && isPlanWriteTarget(exec)
+    if (rule && !planWrite && rule.denyTools.includes(exec?.name)) {
       ctx.logger?.info?.('context-guard: 核验态拦截工具 (%s): %s', exec?.name, sessionIdOf(exec))
       return verifyDenyToolDecision(rule, exec?.name)
     }

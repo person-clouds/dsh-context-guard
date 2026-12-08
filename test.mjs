@@ -14,7 +14,7 @@ import { analyzeCommand, normalizeCommand, DEFAULT_ALLOW_HOSTS, extractUrls, hos
 import { DEFAULT_ALLOWLIST_FILE, HOST_GROUPS, loadDefaultAllowlist } from './lib/default-allowlist.js'
 import { PendingRiskRules, RiskRuleStore, effectiveAllowHosts, filterRiskByRules, ruleSpecsFor } from './lib/risk-allow.js'
 import { ContinueDraftBudget, HARD_LIMIT_DRAFT_MARKER, hardLimitResultOf } from './lib/continue-draft.js'
-import { DEFAULT_SESSION_BUDGETS, DispatchRegistry, compileBudgetRules, matchBudget, snapshotFingerprint } from './lib/verify-mode.js'
+import { DEFAULT_SESSION_BUDGETS, DispatchRegistry, compileBudgetRules, matchBudget, snapshotFingerprint, isPlanWriteTarget } from './lib/verify-mode.js'
 
 // 命令分类与预算
 assert.equal(classifyCommand('cat /var/log/syslog'), 'unbounded')
@@ -1987,6 +1987,16 @@ const verifyRule = matchBudget(verifyRules, 'V: 只读边界')
 for (const name of ['write', 'edit', 'ops_write_file', 'ops_edit_file', 'ops_replace', 'ops_remove', 'ops_move', 'ops_copy', 'ops_batch']) {
   assert.ok(verifyRule.denyTools.includes(name), `denyTools 缺少 ${name}`)
 }
+// 核验态放开「改计划」：write/edit 只放行计划文档目标（plans/*.md 或 PLAN-*.md）
+assert.equal(isPlanWriteTarget({ name: 'write', arguments: { file_path: 'personalCloud/plans/doc/PLAN-x.md' } }), true)
+assert.equal(isPlanWriteTarget({ name: 'edit', arguments: { file_path: 'repo/plans/PLAN-x.md' } }), true)
+assert.equal(isPlanWriteTarget({ name: 'write', arguments: { file_path: '/abs/path/plans/PLAN-y.md' } }), true)
+assert.equal(isPlanWriteTarget({ name: 'write', arguments: { file_path: 'plans/PLAN-z.md' } }), true)
+assert.equal(isPlanWriteTarget({ name: 'write', arguments: { file_path: 'src/index.js' } }), false)
+assert.equal(isPlanWriteTarget({ name: 'write', arguments: { file_path: 'plans/notes.txt' } }), false)
+assert.equal(isPlanWriteTarget({ name: 'write', arguments: { file_path: 'docs/plan.md' } }), false)
+assert.equal(isPlanWriteTarget({ name: 'write', arguments: {} }), false)
+assert.equal(isPlanWriteTarget({ name: 'write' }), false)
 // 标题契约：`V：` 覆盖 /V 与 /VP，手动改名同样生效；D/G 不得误命中。
 assert.equal(matchBudget(verifyRules, 'V: 核验 diff')?.maxCallsPerTurn, 25)
 assert.equal(matchBudget(verifyRules, 'V: 核验 diff')?.maxStepsPerTurn, 25)
@@ -2057,6 +2067,13 @@ assert.equal(writeDenied.kind, 'deny')
 assert.match(writeDenied.reason, /verify-mode/)
 const editDenied = await verifyPre(vExec('edit', { path: 'SPEC.md' }), allow)
 assert.equal(editDenied.kind, 'deny')
+// 核验态放开「改计划」：write/edit 只放行计划文档目标，ops 写工具与代码目标仍拦截
+const planWriteAllowed = await verifyPre(vExec('write', { path: 'personalCloud/plans/doc/PLAN-x.md' }), allow)
+assert.equal(planWriteAllowed.kind, 'allow')
+const planEditAllowed = await verifyPre(vExec('edit', { file_path: 'plans/PLAN-x.md' }), allow)
+assert.equal(planEditAllowed.kind, 'allow')
+const opsWritePlanDenied = await verifyPre(vExec('ops_write_file', { path: 'plans/PLAN-x.md' }), allow)
+assert.equal(opsWritePlanDenied.kind, 'deny')
 const installDenied = await verifyPre(vExec('bash', { command: 'npm install --no-save' }), allow)
 assert.equal(installDenied.kind, 'deny')
 const commitDenied = await verifyPre(vExec('bash', { command: 'git commit -m x' }), allow)
