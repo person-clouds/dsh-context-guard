@@ -5,6 +5,13 @@
 - 一句话：DSH 工具输出预算/落盘、去重、单轮调用/输出门禁、硬上限后 Web 自动填入「继续」、命令形态拦截、风险确认与窄规则自动放行（含按 cwd 的 `.tmp*`/`.run*`/`.temp*` 清理与命令范围）、内置放行默认值外置、只读诊断、压缩归档与指标。
 - 位置：`dsh-context-guard/`；web profile 已按 link 加载并完成「始终允许」实机验证，superagent profile 待重启后核对。
 
+## 2026-12-08 机械验证缺口记录（仅文档，无行为变更）
+
+- 背景：`agent-skills` 新增 `autonomous-project-execution` 技能，把「写文件后自动跑验证」列为机械验证目标；本插件需明确自身边界。
+- 事实：事件面为 `tools/pre-execute` 与 `tools/post-execute`——pre-execute 不能改写工具参数，但能同步执行检查并 `deny`（文档提交门禁 `scripts/check.sh` 即此先例）；post-execute 只能改写/裁剪结果，不能拒绝或回滚。
+- 结论：「写文件后自动跑验证并回滚」在本插件无现成实现路径；post-execute 触发异步验证的可行性**待验证**（未做实验，不声称支持）。技能侧已按降级路径兜底（pre-execute 同步检查 + `/V` 核验态 + 通用「测试先行 + 完成前核验」）。
+- 范围：仅本记录；`SPEC.md` 非目标节已同步准确表述，README/SPEC 行为面描述与代码不变。
+
 ## 2026-12-04 风险命令提取修复（变量端口主机 + `.run`/`.temp` 临时清理）
 
 - 现象：① `curl http://127.0.0.1:$port/` 这类 loopback 服务探测反复弹 `unknown-link`/`insecure-http`，「始终允许」也落不成 host 规则（主机提取失败，规则库 55 条 host 规则里没有一条 loopback）；② `rm -rf .run/…`、`.temp/…` 反复弹 `destructive-rm`，放行后只记住整条命令哈希，命令稍变（`-f` vs `-rf`、多文件）又重新询问。本机规则库 60 条 command / 0 条 artifact / 0 条 temp 规则，提取几乎全落空。
