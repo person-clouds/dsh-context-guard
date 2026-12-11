@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "id": "context-guard-orca",
+  "name": "Context Guard (Orca)",
+  "version": "0.1.0",
+  "description": "Refuses dangerous shell commands and oversized-output command shapes before an Orca agent or terminal runs them.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "hooks": [
+      {
+        "event": "agent.tool.before",
+        "onError": "deny"
+      },
+      {
+        "event": "terminal.send",
+        "onError": "deny"
+      }
+    ]
+  }
+}

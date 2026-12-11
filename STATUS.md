@@ -236,3 +236,4 @@
 | 2026-11-23 | `./scripts/check.sh --repo dsh-context-guard` | PASS（13 篇文档，1 项既有 README 行数警告） |
 | 2026-12-04 | `npm test`（风险命令提取修复） | ok；变量端口 loopback 3 例 + `$HOST`/`evil.example:$PORT` 边界断言；`.run`/`.temp` temp-rm 正例 5、反例 3、artifact 优先 1 |
 | 2026-12-04 | `./scripts/check.sh --repo dsh-context-guard` | PASS（13 篇文档，0 项警告） |
+| 2026-12-11 | Orca 插件迁移（`orca-plugin/`，未改 DSH 运行代码） | `orca plugin validate` PASS；`orca plugin test` 4/4 通过；`npm test` ok；`./scripts/check.sh --repo dsh-context-guard` PASS（13 篇文档，0 项警告） |

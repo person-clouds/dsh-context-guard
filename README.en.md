@@ -299,6 +299,10 @@ The 25 / 40 / 20000 above only describe the default rule and stop applying once 
 
 Duplicate dispatch: when the prompt of a `dispatchTools` call (`subagent`, `subagent_fork`, `workflow`) declares `快照：<sha>`, a second dispatch with the same fingerprint in the same session within 2 hours is denied, so one diff is not reviewed twice; prompts containing `verify-again`, or without a snapshot, are not blocked. The `/VP` plan-verify prompt deliberately omits `快照：<sha>`, so the same plan can be reviewed again and again and does not take part in duplicate-dispatch blocking; the cost is that repeated reviews consume the verify budget.
 
+## Orca migration (orca-plugin/)
+
+`orca-plugin/` ports this repo's risk rules and command-shape lint to Orca as a `trusted-worker` plugin with two fail-closed hooks, `agent.tool.before` and `terminal.send`, plus a 120-call / 10-minute tool budget. It only enforces for Claude Code agents; Orca hooks can deny but cannot ask; output budgeting, deduplication, compaction archiving and the `V：` read-only hard guard are not ported. See [orca-plugin/README.md](/home/zh/www/dsh-context-guard/orca-plugin/README.md) for install, the capability mapping and rollback.
+
 ## Tests
 
 ```bash

@@ -130,6 +130,10 @@ bash dsh-context-guard/scripts/apply-compaction.sh apply     # 备份后原位�
 
 全部配置项、`stepBudget`/`sessionBudgets` 等示例、本机权限预设与风险白名单落点见 [`docs/configuration.md`](docs/configuration.md)。
 
+## Orca 迁移（orca-plugin/）
+
+`orca-plugin/` 把本仓的风险规则与命令形态拦截移植到 Orca，使用 `agent.tool.before` 与 `terminal.send` 两个 fail-closed hook，并加了 120 次 / 10 分钟的工具调用预算。只对 Claude Code 代理生效；Orca hook 只能 deny、不能 ask；输出预算、去重、压缩归档与 `V：` 只读硬拦不移植。安装、能力对照与回滚见 [orca-plugin/README.md](/home/zh/www/dsh-context-guard/orca-plugin/README.md)。
+
 ## 测试
 
 ```bash
