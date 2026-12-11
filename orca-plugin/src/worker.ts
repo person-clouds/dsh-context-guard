@@ -57,6 +57,30 @@ const SAFE_RM_PREFIXES = [
   /^~\/opt(?:\/|$)/,
 ]
 
+// 可重来目录：DSH 版对这些路径是「询问」，Orca 只能 deny，因此改为放行，
+// 否则 rm -rf node_modules / .tmp / tests 这类日常清理会被硬拦。
+const ARTIFACT_DIRS = new Set([
+  'node_modules', 'dist', 'build', 'coverage', '.cache', '.next', '.nuxt', '.output',
+  '.parcel-cache', '.svelte-kit', '.turbo', '.vite', '.nyc_output', '__pycache__',
+  '.pytest_cache', '.mypy_cache', '.ruff_cache', 'target', '.gradle', 'out', 'tmp', 'temp',
+])
+const TEST_DIR_NAMES = new Set(['test', 'tests', '__tests__'])
+const TEST_DIR_PATTERNS = [/^test[-_.]/, /[-_.]test$/, /[.](?:test|spec)$/]
+const TEMP_SEGMENT_PREFIXES = ['.tmp', '.run', '.temp']
+
+/** 目标是否落在可重来目录（构建产物、测试目录、cwd 临时目录段）。 */
+function isRecoverablePath(target: string): boolean {
+  const value = normalizedTarget(target)
+  if (!value || value.split('/').includes('..') || /[*?[\]{}]/.test(value)) return false
+  return value.split('/').filter(Boolean).some((segment) => {
+    const name = segment.toLowerCase()
+    return ARTIFACT_DIRS.has(name) ||
+      TEST_DIR_NAMES.has(name) ||
+      TEST_DIR_PATTERNS.some((pattern) => pattern.test(name)) ||
+      TEMP_SEGMENT_PREFIXES.some((prefix) => name.startsWith(prefix))
+  })
+}
+
 const RM_RE = /(?:^|[;&|]\s*)(?:(?:sudo|doas)\s+)?rm\s+([^;&|\n]+)/g
 
 function normalizedTarget(token: string): string {
@@ -77,7 +101,9 @@ function safeRmOnly(raw: string): boolean {
     if (targets.length === 0) return false
     for (const target of targets) {
       if (target === '*' || /[*?[\]{}]/.test(target)) return false
-      if (!SAFE_RM_PREFIXES.some((prefix) => prefix.test(normalizedTarget(target)))) return false
+      if (SAFE_RM_PREFIXES.some((prefix) => prefix.test(normalizedTarget(target)))) continue
+      if (isRecoverablePath(target)) continue
+      return false
     }
   }
   return sawRm

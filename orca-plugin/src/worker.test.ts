@@ -32,6 +32,8 @@ test('拒绝不可恢复与高风险命令', async () => {
   const denied = [
     'rm -rf /',
     'rm -rf /home/zh/www/personalCloud',
+    'rm -rf src',
+    'rm -rf .git',
     'git clean -fdx',
     'git reset --hard HEAD~1',
     'sudo systemctl restart cups',
@@ -52,6 +54,10 @@ test('放行安全命令与只读探测', async () => {
     'git status --short',
     "sed -n '1,120p' /home/zh/www/AGENTS.md",
     'rm -f /tmp/context-guard-probe',
+    'rm -rf node_modules',
+    'rm -rf .tmp/cache',
+    'rm -rf tests/fixtures',
+    'rm -rf dist/',
     'sudo -n systemctl is-active cups',
     'sudo -n journalctl --since "-5 min" -u cups --no-pager',
   ]
