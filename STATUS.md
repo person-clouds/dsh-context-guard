@@ -1,9 +1,15 @@
 # STATUS — dsh-context-guard
 
-- 版本：`0.6.1`（**已发布**：npm `dist-tags.latest` = `0.6.1`，仅客户端面板居中样式）。`0.6.0` 曾发布：npm `0.6.0`、GitHub Release `v0.6.0`（资产 `dsh-context-guard.tgz` 91018 字节，`latest/download` 200）、市场条目描述 PR [#18300](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin/pull/18300) 待合。`0.5.0` 只有 npm；`v0.5.0` tag 已补推，无单独 Release
-- 更新时间：2026-12-04
+- 版本：`0.7.0`（**待发布**：DSH 0.3 兼容；并入未单独发布的 `0.6.2` 内容）。已发布：npm `dist-tags.latest` = `0.6.1`；`0.6.0` 曾发布 npm 与 GitHub Release `v0.6.0`（资产 `dsh-context-guard.tgz`，`latest/download` 200）。
+- 更新时间：2026-12-14
 - 一句话：DSH 工具输出预算/落盘、去重、单轮调用/输出门禁、硬上限后 Web 自动填入「继续」、命令形态拦截、风险确认与窄规则自动放行（含按 cwd 的 `.tmp*`/`.run*`/`.temp*` 清理与命令范围）、内置放行默认值外置、只读诊断、压缩归档与指标。
 - 位置：`dsh-context-guard/`；web profile 已按 link 加载并完成「始终允许」实机验证，superagent profile 待重启后核对。
+- 兼容：DSH `0.2.2-rc.5` 与 `0.3.0-rc.2`。
+
+## 2026-12-14 DSH 0.3 兼容（0.7.0）
+
+- `detectFileTools` 在 0.3 改用 `ctx.tools.getAll(scope)`；0.2 的 `definitions(scope, toolSet)` 保留为回退，`test.mjs` 补 0.3 作用域用例。
+- 双版本验证：0.3 灰度（18443）与 0.2 隔离（18444）均加载新代码通过，`npm test` 通过。
 
 ## 2026-12-08 机械验证缺口记录（仅文档，无行为变更）
 

@@ -7,7 +7,7 @@ status: current
 
 # dsh-context-guard
 
-给 DSH 加一道「上下文预算 + 风险兜底」：长输出不烧 token，危险命令先问一句。
+给 DSH 加一道「上下文预算 + 风险兜底」：长输出不烧 token，危险命令先问一句。兼容 DSH `0.2.2-rc.5` 与 `0.3.0-rc.2`（`0.7.0` 起）。
 
 长会话里的 `ls -la`、整文件 `cat`、`journalctl`、重复 `curl` 轮询都会被反复计费；DSH 官方 persistent-bash 默认还在 16,000 字符处截断，落盘也不完整。本插件把这些输出挡在上下文外，完整证据留在磁盘。能力总览与注册接口见 [`SPEC.md`](SPEC.md)；门禁、风险规则、去重、数据目录等细节见 [`docs/operations.md`](docs/operations.md)；安装与配置见 [`docs/configuration.md`](docs/configuration.md)。
 
