@@ -431,6 +431,10 @@ assert.equal(detectFileTools({ tools: fakeTools([]) }), null)
 const scopedTools = { definitions: scope => (scope === 'agent-1' ? [{ name: 'ops_inspect_local_file' }, { name: 'ops_grep' }, { name: 'ops_glob' }] : []) }
 assert.match(commandGuidanceText(detectFileTools({ tools: scopedTools }, 'agent-1')), /ops_inspect_local_file/)
 assert.equal(detectFileTools({ tools: scopedTools }, 'agent-2'), null)
+// 0.3：工具服务移除 definitions()，改用 getAll(scope)；按作用域识别同样要成立
+const scopedGetAll = { getAll: scope => (scope === 'agent-3' ? [{ name: 'ops_inspect_local_file' }, { name: 'ops_grep' }, { name: 'ops_glob' }] : []) }
+assert.match(commandGuidanceText(detectFileTools({ tools: scopedGetAll }, 'agent-3')), /ops_inspect_local_file/)
+assert.equal(detectFileTools({ tools: scopedGetAll }, 'agent-4'), null)
 // 回归：cordis 上下文未 inject 'tools'/'systemPrompt' 时属性读取会抛 `cannot get property ... without inject`，
 // 插件必须走 ctx.get 兜底且不抛（否则 bash 的 pre-execute 直接失败）。
 const strictCtx = {

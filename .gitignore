@@ -1,3 +1,6 @@
 node_modules/
 release/
 *.tgz
+
+# 0.3 灰度隔离 worktree
+.worktrees/

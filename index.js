@@ -642,9 +642,12 @@ export function detectFileTools(ctx, scope, toolSet) {
   }
   let names = null
   try {
-    const definitions = tools?.definitions?.(scope, toolSet)
-    if (Array.isArray(definitions) && definitions.length > 0) {
-      names = new Set(definitions.map(definition => definition?.name).filter(Boolean))
+    // 0.3 移除 definitions()，改为 getAll(scope)；0.2 仍只有 definitions(scope, toolSet)。
+    const listed = typeof tools?.getAll === 'function'
+      ? tools.getAll(scope)
+      : tools?.definitions?.(scope, toolSet)
+    if (Array.isArray(listed) && listed.length > 0) {
+      names = new Set(listed.map(definition => definition?.name).filter(Boolean))
     }
   } catch {
     names = null
