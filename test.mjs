@@ -1808,16 +1808,19 @@ assert.equal(docAllowed, null)
   assert.equal(rendered.input.title, '风险命令需要确认')
   assert.equal(rendered.input.callId, 'call-risk-1')
   assert.match(rendered.input.description, /始终允许/)
-  assert.equal(rendered.input.allowLabel, '仅允许本次')
+  // 允许按钮文案交给宿主按版本决定：0.2 的 onAlways 按钮在 0.3 变成 remember 复选框。
+  assert.equal(rendered.input.allowLabel, undefined)
   assert.equal(typeof rendered.input.onAlways, 'function')
+  assert.equal(typeof rendered.input.remember?.onAllow, 'function')
+  assert.equal(typeof rendered.input.remember?.onReject, 'function')
   // 取消不保存、不消耗审批
-  const cancelled = rendered.input.onAlways()
+  const cancelled = rendered.input.remember.onAllow()
   clickText(docSuccess.body, '取消')
-  await cancelled
+  await assert.rejects(() => cancelled, /cancelled/)
   assert.equal(ruleCalls.length, 0)
   assert.deepEqual(answers, [])
   // 原因为空时留在弹窗里提示；填写后才提交，空白会压成单行
-  const alwaysPromise = rendered.input.onAlways()
+  const alwaysPromise = rendered.input.remember.onAllow()
   assert.ok(docSuccess.getElementById('context-guard-reason-dialog'))
   clickText(docSuccess.body, '保存并允许')
   assert.ok(docSuccess.getElementById('context-guard-reason-dialog'))
@@ -1827,6 +1830,9 @@ assert.equal(docAllowed, null)
   assert.deepEqual(ruleCalls, [{ url: '/api/context-guard-risk-rule', body: { action: 'allow', token: '0123456789abcdef01234567', reason: '清理构建产物 准备重新打包', callId: 'call-risk-1' } }])
   assert.deepEqual(answers, ['allowed-once'])
   assert.equal(docSuccess.getElementById('context-guard-reason-dialog'), null)
+  // 0.3 勾选记住后点拒绝：当前没有持久拒绝规则库，仍只拒绝本次
+  await rendered.input.remember.onReject()
+  assert.deepEqual(answers, ['allowed-once', 'rejected'])
   // 非本插件风险审批交给内置审批面板
   assert.equal(registered['conversation.composer'].select({ pendingInteraction: { kind: 'approval', reason: 'other' } }), null)
 
@@ -1877,7 +1883,7 @@ assert.equal(docAllowed, null)
       t: (key) => key,
       renderFactorySlot: (name, input) => ({ name, input }),
     })
-    const always = rendered2.input.onAlways()
+    const always = rendered2.input.remember.onAllow()
     submitReason(mounted.doc, '测试原因')
     await assert.rejects(() => always, item.pattern)
     assert.equal(seen.length, 0)
@@ -1893,7 +1899,7 @@ assert.equal(docAllowed, null)
       t: (key) => key,
       renderFactorySlot: (name, input) => ({ name, input }),
     })
-    const always = rendered2.input.onAlways()
+    const always = rendered2.input.remember.onAllow()
     submitReason(mounted.doc, '测试原因')
     await assert.rejects(() => always, /缺少放行 token/)
     assert.equal(calls, 0)

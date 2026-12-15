@@ -11,6 +11,13 @@
 - `detectFileTools` 在 0.3 改用 `ctx.tools.getAll(scope)`；0.2 的 `definitions(scope, toolSet)` 保留为回退，`test.mjs` 补 0.3 作用域用例。
 - 双版本验证：0.3 灰度（18443）与 0.2 隔离（18444）均加载新代码通过，`npm test` 通过。
 
+## 2026-12-15 DSH 0.3 审批卡「始终允许」迁移
+
+- 现象：迁移到 DSH 0.3 后，风险命令确认弹窗只有「拒绝 / 允许」，没有「始终允许」按钮，勾选记住后落规则并放行的入口也随之消失。
+- 根因：0.3 的共享审批卡 `conversation.approval.card` 移除了 `onAlways` 属性，改为可选的 `remember: { onAllow, onReject }`（渲染为「记住我的选择」复选框）；客户端仍只传 `onAlways`，宿主忽略它。0.2 卡片仍用 `onAlways`。
+- 修复：`client.js` 同时传 `onAlways`（0.2）和 `remember`（0.3），允许文案交由宿主按版本决定；原因弹窗取消时抛错让审批卡复位；`remember.onReject` 仍只拒绝本次（当前没有持久拒绝规则库）。`test.mjs` 按 0.3 契约补断言。
+- 验证：`npm test` 通过；`docs/operations.md`、`README.md` 同步 0.3 界面说明。
+
 ## 2026-12-08 机械验证缺口记录（仅文档，无行为变更）
 
 - 背景：`agent-skills` 新增 `autonomous-project-execution` 技能，把「写文件后自动跑验证」列为机械验证目标；本插件需明确自身边界。

@@ -102,9 +102,9 @@ window.__ModuleLoader__.load({
     function riskDescription() {
       const language = String(globalThis.navigator?.language || '').toLowerCase()
       if (language.startsWith('zh')) {
-        return '点击「始终允许」会先要求填写放行原因，并把原因作为规则标记保存；随后把命令解析成安全类规则：同一项目前缀下清理构建产物（node_modules、dist、build、.cache 等）会自动放行；当前目录 `.tmp*` 下的简单 rm 只在当前目录自动放行；未知链接只放行该主机；无法证明为安全类时只记住完全相同的命令。勾选「仅记住这条完整命令」可跳过类别放宽。不会按高风险代码全量放行。'
+        return '勾选「记住我的选择」并点「允许」（旧版为「始终允许」）会先要求填写放行原因，并把原因作为规则标记保存；随后把命令解析成安全类规则：同一项目前缀下清理构建产物（node_modules、dist、build、.cache 等）会自动放行；当前目录 `.tmp*` 下的简单 rm 只在当前目录自动放行；未知链接只放行该主机；无法证明为安全类时只记住完全相同的命令。勾选「仅记住这条完整命令」可跳过类别放宽。不会按高风险代码全量放行。'
       }
-      return '“Always allow” first asks for a reason and stores it as the rule label; it then parses the command into a safe-class rule: cleaning build artifacts (node_modules, dist, build, .cache, …) under the same project prefix is auto-allowed; a simple rm under `.tmp*` is auto-allowed only in the current directory; unknown links allow only that host; when no safe class can be proven, only the exact command is remembered. Tick “remember only this exact command” to skip category widening. High-risk codes are never wildcarded.'
+      return 'Checking “Remember my choice” and choosing Allow (or “Always allow” on older DSH) first asks for a reason and stores it as the rule label; it then parses the command into a safe-class rule: cleaning build artifacts (node_modules, dist, build, .cache, …) under the same project prefix is auto-allowed; a simple rm under `.tmp*` is auto-allowed only in the current directory; unknown links allow only that host; when no safe class can be proven, only the exact command is remembered. Tick “remember only this exact command” to skip category widening. High-risk codes are never wildcarded.'
     }
 
     /** 把落库的规则种类翻成一句人话，让用户知道这次放宽了什么。 */
@@ -469,19 +469,29 @@ window.__ModuleLoader__.load({
 
     function RiskApprovalSeat(props) {
       const approval = props.matched
+      // DSH 0.3 的共享审批卡把「始终允许」换成「记住我的选择」复选框：
+      // 勾选后允许/拒绝分别调用 remember.onAllow / remember.onReject。
+      // 0.2 不认 remember，仍靠 onAlways 显示独立的「始终允许」按钮；两套 props 同时给，
+      // 各自只读取自己认识的那一套。
+      const rememberAndAllow = async () => {
+        const choice = await askRiskReason()
+        // 取消原因弹窗：抛错让共享审批卡复位（恢复可点击），不消耗审批、不落规则。
+        if (choice === null) throw new Error('context-guard: reason dialog cancelled')
+        await saveRiskRuleAndAllow(approval, choice)
+      }
       return props.renderFactorySlot('conversation.approval.card', {
         requestKey: approval.key,
         title: preferredText(approval),
         description: riskDescription(),
         ...(approval.callId === undefined ? {} : { callId: approval.callId }),
         canAnswer: () => approval.answerable,
-        allowLabel: props.t('allowOnce'),
         onAllow: () => approval.answer('allowed-once'),
         onReject: () => approval.answer('rejected'),
-        onAlways: async () => {
-          const choice = await askRiskReason()
-          if (choice === null) return
-          await saveRiskRuleAndAllow(approval, choice)
+        onAlways: rememberAndAllow,
+        remember: {
+          onAllow: rememberAndAllow,
+          // 当前只有「始终允许」的窄规则库，没有持久拒绝规则；勾选记住后拒绝仍只拒绝本次。
+          onReject: () => approval.answer('rejected'),
         },
       })
     }
